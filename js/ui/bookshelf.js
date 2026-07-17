@@ -1,6 +1,6 @@
 import { state } from "../core/state.js";
 import { Events } from "../core/events.js";
-import { openBook } from "../services/bookService.js";
+import { openBook } from "../services/bookservice.js";
 // =========================
 // MAIN RENDER ENTRY POINT
 // =========================
