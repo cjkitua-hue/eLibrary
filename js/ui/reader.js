@@ -1,6 +1,6 @@
 import { state, State } from "../core/state.js";
 import { Events } from "../core/events.js";
-import { saveReadingProgress, addNoteToBook } from "../services/bookService.js";
+import { saveReadingProgress, addNoteToBook } from "../services/bookservice.js";
 
 // EPUB ENGINE
 let epubBook = null;
