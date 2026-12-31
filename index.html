@@ -7,9 +7,10 @@
     <!-- Application styling -->
     <link rel="stylesheet" href="./css/theme.css">
     <link rel="stylesheet" href="./css/layout.css">
+    <link rel="stylesheet" href="./css/app.css">
     <!-- External libraries -->
     <!-- Supabase -->
-    <script src="https://cdn.jsdelivr.net/npm/supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- EPUB support -->
     <script src="https://cdn.jsdelivr.net/npm/epubjs/dist/epub.min.js"></script>
     <!-- PDF support (reader can use later) -->
@@ -26,13 +27,8 @@
         Acquisition
         Notes Panel
     -->
-    <div id="app"></div>
-    <!--
-        Supabase configuration
-        This will later create:
-        window.supabaseClient
-    -->
-    <script type="module" src="./js/services/storage.js"></script>
+    <div id="app">Opening your library…</div>
+    <noscript>Hazina Library needs JavaScript.</noscript>
     <!--
         Application bootstrap
     -->
