@@ -2,14 +2,8 @@
 // SUPABASE STORAGE LAYER
 // Raw data access only
 // =========================
-import { createClient } from "@supabase/supabase-js";
-// =========================
-// INIT CLIENT
-// =========================
-const SUPABASE_URL = "https://krpmolggusicvebbnuiw.supabase.co";
-const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtycG1vbGdndXNpY3ZpYmJudWl3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE1ODcyNzMsImV4cCI6MjA5NzE2MzI3M30.sx9fFtpogsY06N1kgwfWuxvaOgYeDKkpyohJjKvNFU4";
-
-export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+import { supabase } from "./supabase.js";
+export { supabase };
 // =========================
 // ERROR HANDLER (internal)
 // =========================
@@ -37,7 +31,9 @@ export async function getLibraryHierarchy() {
                     cover_image_url,
                     file_url,
                     file_type,
-                    progress_percentage
+                    progress_percentage,
+                    file_path,
+                    cover_path
                 )
             )
         `);
@@ -146,24 +142,28 @@ export async function createNote({ bookId, content, chapterRef = "General", cfi 
 // =========================
 // FILE UPLOADS
 // =========================
+// Buckets are private. Each file goes in the owner's folder and the path is returned.
 export async function uploadFile(bucket, file) {
-    const fileExt = file.name.split(".").pop();
-    const uniqueName = `${Date.now()}-${Math.random()
-        .toString(36)
-        .substring(2)}.${fileExt}`;
+    const { data: auth, error: authError } = await supabase.auth.getUser();
+    if (authError) return handleError("uploadFile", authError);
+
+    const fileExt = file.name.split(".").pop().toLowerCase();
+    const path = `${auth.user.id}/${crypto.randomUUID()}.${fileExt}`;
 
     const { error } = await supabase.storage
         .from(bucket)
-        .upload(uniqueName, file, {
-            cacheControl: "3600",
-            upsert: false
-        });
+        .upload(path, file, { cacheControl: "3600", upsert: false });
 
     if (error) return handleError("uploadFile", error);
 
-    const { data } = supabase.storage
-        .from(bucket)
-        .getPublicUrl(uniqueName);
+    return path;
+}
 
-    return data.publicUrl;
+// Short-lived link for opening a private file
+export async function getFileUrl(bucket, path, seconds = 3600) {
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, seconds);
+
+    if (error) return handleError("getFileUrl", error);
+
+    return data.signedUrl;
 }
