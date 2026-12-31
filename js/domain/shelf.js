@@ -56,7 +56,6 @@ export const Shelf = {
             console.warn(`Invalid sort mode: ${mode}`);
             return shelf;
         }
-
         return {
             ...shelf,
             sortMode: mode
