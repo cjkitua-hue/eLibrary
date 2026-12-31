@@ -23,7 +23,6 @@ export function createWing(data = {}) {
 export const Wing = {
     addShelf(wing, shelfId) {
         if (wing.shelfIds.includes(shelfId)) return wing;
-
         return {
             ...wing,
             shelfIds: [...wing.shelfIds, shelfId]
