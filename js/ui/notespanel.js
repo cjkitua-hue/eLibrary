@@ -94,10 +94,13 @@ export default class NotesPanel {
       item.className = "note-item";
       item.dataset.id = note.id;
 
-      item.innerHTML = `
-        <div class="note-item-title">${note.title || "Untitled"}</div>
-        <div class="note-item-preview">${(note.content || "").slice(0, 60)}</div>
-      `;
+      const title = document.createElement("div");
+      title.className = "note-item-title";
+      title.textContent = note.title || "Untitled";
+      const preview = document.createElement("div");
+      preview.className = "note-item-preview";
+      preview.textContent = (note.content || "").slice(0, 60);
+      item.append(title, preview);
 
       item.addEventListener("click", () => this.openNote(note.id));
       this.listEl.appendChild(item);
