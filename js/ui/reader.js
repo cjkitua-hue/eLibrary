@@ -182,7 +182,6 @@ export function setupReaderControls() {
         reader.classList.add("hidden");
 
         State.closeReader();
-
         if (epubRendition) {
             epubRendition.destroy();
             epubRendition = null;
