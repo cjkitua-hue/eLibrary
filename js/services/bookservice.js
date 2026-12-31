@@ -43,6 +43,8 @@ function normalizeBook(rawBook) {
         title: rawBook.title,
         author: rawBook.author,
         file_url: rawBook.file_url,
+        file_path: rawBook.file_path,
+        cover_path: rawBook.cover_path,
         cover_image_url: rawBook.cover_image_url,
         file_type: rawBook.file_type,
         progress_percentage: rawBook.progress_percentage,
@@ -133,21 +135,25 @@ export async function addBook(bookData, { file, cover }) {
 
     if (file) {
         fileUrl = await uploadFile("books", file);
+        if (!fileUrl) throw new Error("The book file could not be uploaded");
     }
 
     if (cover) {
         coverUrl = await uploadFile("covers", cover);
+        if (!coverUrl) throw new Error("The cover could not be uploaded");
     }
 
     const rawBook = await insertBook({
         title: bookData.title,
         author: bookData.author,
-        file_url: fileUrl,
-        cover_image_url: coverUrl,
+        file_path: fileUrl,
+        cover_path: coverUrl,
         shelf_id: bookData.shelf_id,
         file_type: bookData.file_type,
         progress_percentage: 0
     });
+
+    if (!rawBook) throw new Error("The book could not be saved");
 
     const book = normalizeBook(rawBook);
 
