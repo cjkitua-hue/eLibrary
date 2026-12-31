@@ -12,7 +12,8 @@ export default class Dashboard {
       wings: [],
       activeWingId: null,
       activeShelfId: null,
-      recentBooks: [],
+      shelves: [],
+      books: [],
       searchQuery: ""
     };
 
@@ -25,8 +26,14 @@ export default class Dashboard {
     this.container.innerHTML = `
       <div class="dashboard-header">
         <h2>Virtual Library</h2>
-        <input class="search-input" placeholder="Search books, notes..." />
+        <input class="search-input" type="search" aria-label="Filter books on this shelf by title" placeholder="Filter this shelf by title..." />
       </div>
+
+      <form class="new-wing">
+        <input name="name" aria-label="New wing name" placeholder="New wing name" maxlength="80" required />
+        <button type="submit">Add wing</button>
+      </form>
+      <p class="status" role="status" aria-live="polite"></p>
 
       <div class="dashboard-body">
         <div class="wings-panel"></div>
@@ -34,12 +41,6 @@ export default class Dashboard {
         <div class="books-panel"></div>
       </div>
 
-      <div class="dashboard-footer">
-        <div class="recent-section">
-          <h4>Recently Opened</h4>
-          <div class="recent-list"></div>
-        </div>
-      </div>
     `;
 
     this.bindElements();
@@ -54,32 +55,66 @@ export default class Dashboard {
     this.shelvesPanel = this.container.querySelector(".shelves-panel");
     this.booksPanel = this.container.querySelector(".books-panel");
 
-    this.recentList = this.container.querySelector(".recent-list");
+    this.wingForm = this.container.querySelector(".new-wing");
+    this.statusEl = this.container.querySelector(".status");
   }
 
   attachEvents() {
     this.searchInput.addEventListener("input", (e) => {
       this.state.searchQuery = e.target.value;
-      this.renderBooks(); // simple local filtering
+      if (this.state.activeShelfId) this.renderBooks(); // filters the open shelf only
     });
 
-    this.eventBus.on("book:opened", (book) => {
-      this.addToRecent(book);
+    this.wingForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      this.addWing();
     });
   }
 
   async loadInitialData() {
-    const wings = await this.libraryService.getWings();
-    this.state.wings = wings || [];
+    await this.run(async () => {
+      this.state.wings = await this.libraryService.getWings();
+      this.renderWings();
+    });
+  }
 
-    this.renderWings();
+  async run(task) {
+    this.statusEl.textContent = "Loading...";
+    try {
+      await task();
+      this.statusEl.textContent = "";
+    } catch (error) {
+      console.error(error);
+      this.statusEl.textContent = `Something went wrong: ${error.message}`;
+    }
+  }
+
+  async addWing() {
+    const input = this.wingForm.elements.name;
+    const button = this.wingForm.querySelector("button");
+    const name = input.value.trim();
+    if (!name) return;
+    button.disabled = true;
+    await this.run(async () => {
+      await this.libraryService.createWing(name);
+      input.value = "";
+      this.state.wings = await this.libraryService.getWings();
+      this.renderWings();
+    });
+    button.disabled = false;
   }
   /* ---------------- WINGS ---------------- */
   renderWings() {
     this.wingsPanel.innerHTML = "";
 
+    if (!this.state.wings.length) {
+      this.wingsPanel.innerHTML = `<p class="empty">No wings yet. Add your first one above.</p>`;
+      return;
+    }
+
     this.state.wings.forEach((wing) => {
-      const el = document.createElement("div");
+      const el = document.createElement("button");
+      el.type = "button";
       el.className = "wing-item";
       el.dataset.id = wing.id;
       el.textContent = wing.name;
@@ -93,18 +128,28 @@ export default class Dashboard {
   async selectWing(wingId) {
     this.state.activeWingId = wingId;
 
-    const shelves = await this.libraryService.getShelvesByWing(wingId);
-    this.state.shelves = shelves || [];
-
-    this.renderShelves();
+    this.shelvesPanel.innerHTML = "";
     this.booksPanel.innerHTML = "";
+    await this.run(async () => {
+      const shelves = await this.libraryService.getShelvesByWing(wingId);
+      if (this.state.activeWingId !== wingId) return; // a later click won
+      this.state.shelves = shelves;
+      this.state.books = [];
+      this.renderShelves();
+    });
   }
   /* ---------------- SHELVES ---------------- */
   renderShelves() {
     this.shelvesPanel.innerHTML = "";
 
+    if (!this.state.shelves.length) {
+      this.shelvesPanel.innerHTML = `<p class="empty">No shelves in this wing yet.</p>`;
+      return;
+    }
+
     this.state.shelves.forEach((shelf) => {
-      const el = document.createElement("div");
+      const el = document.createElement("button");
+      el.type = "button";
       el.className = "shelf-item";
       el.dataset.id = shelf.id;
       el.textContent = shelf.name;
@@ -118,10 +163,12 @@ export default class Dashboard {
   async selectShelf(shelfId) {
     this.state.activeShelfId = shelfId;
 
-    const books = await this.libraryService.getBooksByShelf(shelfId);
-    this.state.books = books || [];
-
-    this.renderBooks();
+    await this.run(async () => {
+      const books = await this.libraryService.getBooksByShelf(shelfId);
+      if (this.state.activeShelfId !== shelfId) return;
+      this.state.books = books;
+      this.renderBooks();
+    });
   }
   /* ---------------- BOOKS ---------------- */
   renderBooks() {
@@ -146,41 +193,15 @@ export default class Dashboard {
       el.className = "book-card";
       el.dataset.id = book.id;
 
-      el.innerHTML = `
-        <div class="book-title">${book.title || "Untitled"}</div>
-        <div class="book-meta">${book.author || ""}</div>
-      `;
-
-      el.addEventListener("click", () => this.openBook(book));
+      const title = document.createElement("div");
+      title.className = "book-title";
+      title.textContent = book.title || "Untitled";
+      const meta = document.createElement("div");
+      meta.className = "book-meta";
+      meta.textContent = book.author || "";
+      el.append(title, meta);
 
       this.booksPanel.appendChild(el);
-    });
-  }
-
-  openBook(book) {
-    this.eventBus.emit("dashboard:open-book", book);
-  }
-  /* ---------------- RECENT ---------------- */
-  addToRecent(book) {
-    this.state.recentBooks = [
-      book,
-      ...this.state.recentBooks.filter(b => b.id !== book.id)
-    ].slice(0, 10);
-
-    this.renderRecent();
-  }
-
-  renderRecent() {
-    this.recentList.innerHTML = "";
-
-    this.state.recentBooks.forEach((book) => {
-      const el = document.createElement("div");
-      el.className = "recent-item";
-      el.textContent = book.title;
-
-      el.addEventListener("click", () => this.openBook(book));
-
-      this.recentList.appendChild(el);
     });
   }
 }
