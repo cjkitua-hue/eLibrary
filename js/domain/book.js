@@ -12,6 +12,8 @@ export function createBook(data = {}) {
         // storage
         fileUrl: data.file_url || null,
         coverUrl: data.cover_image_url || null,
+        filePath: data.file_path || null, // private storage paths
+        coverPath: data.cover_path || null,
         fileType: data.file_type || "epub", // epub | pdf
 
         // classification
