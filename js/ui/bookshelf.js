@@ -6,9 +6,7 @@ import { openBook } from "../services/bookservice.js";
 // =========================
 export function renderWings(libraryData, container) {
     container.innerHTML = "";
-
     const wings = libraryData.wings || [];
-
     for (const wing of wings) {
         const wingEl = createWingElement(wing, libraryData.shelves, libraryData.books);
         container.appendChild(wingEl);
