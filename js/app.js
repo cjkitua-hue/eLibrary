@@ -1,164 +1,75 @@
-// app.js
-// Composition root for Virtual Library
-// Initializes services, event system, router, and core UI modules
-
+// app.js: composition root. Shows sign-in or the library, depending on the session.
 import Router from "./core/router.js";
+import { Events } from "./core/events.js";
 import Dashboard from "./ui/dashboard.js";
-import Reader from "./ui/reader.js";
-import Bookshelf from "./ui/bookshelf.js";
-import NotesPanel from "./ui/notespanel.js";
-// -------------------- Event Bus --------------------
-class EventBus {
-  constructor() {
-    this.events = new Map();
-  }
 
-  on(event, handler) {
-    if (!this.events.has(event)) this.events.set(event, []);
-    this.events.get(event).push(handler);
-  }
+const root = document.getElementById("app");
 
-  emit(event, payload) {
-    const handlers = this.events.get(event);
-    if (!handlers) return;
-    handlers.forEach(h => h(payload));
-  }
-
-  off(event, handler) {
-    const handlers = this.events.get(event);
-    if (!handlers) return;
-    this.events.set(
-      event,
-      handlers.filter(h => h !== handler)
-    );
-  }
-}
-// -------------------- Services (abstractions) --------------------
-// These assume you already have Supabase or another backend layer.
-// Keep them thin and replace internals later as needed.
-class LibraryService {
-  constructor(supabaseClient) {
-    this.db = supabaseClient;
-  }
-
-  async getWings() {
-    const { data } = await this.db.from("wings").select("*");
-    return data;
-  }
-
-  async getShelvesByWing(wingId) {
-    const { data } = await this.db
-      .from("shelves")
-      .select("*")
-      .eq("wing_id", wingId);
-
-    return data;
-  }
-
-  async getBooksByShelf(shelfId) {
-    const { data } = await this.db
-      .from("books")
-      .select("*")
-      .eq("shelf_id", shelfId);
-
-    return data;
-  }
+function showFatal(error) {
+    console.error(error);
+    root.textContent = error.message;
 }
 
-class NotesService {
-  constructor(supabaseClient) {
-    this.db = supabaseClient;
-  }
-
-  async getNotesByBook(bookId) {
-    const { data } = await this.db
-      .from("notes")
-      .select("*")
-      .eq("book_id", bookId);
-
-    return data;
-  }
-
-  async createNote(note) {
-    const { data } = await this.db
-      .from("notes")
-      .insert(note)
-      .select()
-      .single();
-
-    return data;
-  }
-
-  async updateNote(note) {
-    const { data } = await this.db
-      .from("notes")
-      .update(note)
-      .eq("id", note.id)
-      .select()
-      .single();
-
-    return data;
-  }
-
-  async deleteNote(noteId) {
-    await this.db.from("notes").delete().eq("id", noteId);
-  }
-}
-// -------------------- App Bootstrap --------------------
 async function bootstrap() {
-  const root = document.getElementById("app");
+    // Imported here so a failed library download shows a message instead of a blank page
+    const [auth, { libraryService }, { renderAuthScreen }] = await Promise.all([
+        import("./services/auth.js"),
+        import("./services/libraryservice.js"),
+        import("./ui/authscreen.js")
+    ]);
 
-  // Supabase client assumed to be initialized globally or imported separately
-  const supabase = window.supabaseClient;
+    let shownFor; // user id, null when signed out, or "recovery"
+    let router = null;
 
-  const eventBus = new EventBus();
-
-  const libraryService = new LibraryService(supabase);
-  const notesService = new NotesService(supabase);
-
-  // Global Notes Panel (persistent side panel)
-  const notesContainer = document.createElement("div");
-  notesContainer.id = "notes-panel-root";
-  document.body.appendChild(notesContainer);
-
-  const notesPanel = new NotesPanel({
-    container: notesContainer,
-    notesService,
-    eventBus
-  });
-
-  // Router manages main view
-  const router = new Router({
-    container: root,
-    eventBus,
-    views: {
-      dashboard: Dashboard,
-      reader: Reader,
-      bookshelf: Bookshelf
+    function teardown() {
+        router?.destroy();
+        router = null;
+        root.className = "";
+        root.innerHTML = "";
     }
-  });
-  // -------------------- Global App Events --------------------
-  eventBus.on("dashboard:open-book", (book) => {
-    // Optional side effect: preload notes when opening book
-    notesPanel.loadNotes(book.id);
-  });
 
-  eventBus.on("router:navigated", ({ view }) => {
-    // Close notes panel when leaving reader if needed (optional policy)
-    if (view !== "reader") {
-      notesContainer.classList.add("hidden");
-    } else {
-      notesContainer.classList.remove("hidden");
+    function showLibrary(user) {
+        if (shownFor === user.id) return; // token refreshes must not redraw the screen
+        teardown();
+        shownFor = user.id;
+
+        const bar = document.createElement("header");
+        bar.className = "account-bar";
+        const who = document.createElement("span");
+        who.textContent = user.email;
+        const out = document.createElement("button");
+        out.textContent = "Sign out";
+        out.addEventListener("click", () => auth.signOut().catch(error => { who.textContent = error.message; }));
+        bar.append(who, out);
+
+        const view = document.createElement("main");
+        root.append(bar, view);
+
+        router = new Router({
+            container: view,
+            eventBus: Events,
+            views: { dashboard: Dashboard },
+            services: { libraryService }
+        });
     }
-  });
 
-  // Expose debug access (optional during development)
-  window.app = {
-    router,
-    eventBus,
-    libraryService,
-    notesService
-  };
+    auth.onAuthChange((event, session) => {
+        if (event === "PASSWORD_RECOVERY") {
+            teardown();
+            shownFor = "recovery";
+            renderAuthScreen(root, "newpassword", {
+                onPasswordSaved: () => { shownFor = undefined; showLibrary(session.user); }
+            });
+        } else if (shownFor === "recovery" && session) {
+            return;
+        } else if (session) {
+            showLibrary(session.user);
+        } else if (shownFor !== null) {
+            teardown(); // removes the previous person's data from the page
+            shownFor = null;
+            renderAuthScreen(root, "signin");
+        }
+    });
 }
 
-bootstrap();
+bootstrap().catch(showFatal);
